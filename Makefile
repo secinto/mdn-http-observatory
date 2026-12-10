@@ -11,6 +11,15 @@ endif
 
 DC := $(COMPOSE) -p $(PROJECT) $(COMPOSE_FILES)
 
+# Build metadata for /api/v2/version (Dockerfile ARG GIT_SHA, RUN_ID; the
+# compose file defaults them to "dev" and "local"). The image on balrog was
+# built without them and answered commit "dev", so the endpoint could not say
+# which build runs (gossling-monorepo-e6z finding 3). Exported for every
+# compose build below; override with GIT_SHA=... RUN_ID=... on the make line.
+GIT_SHA ?= $(shell git rev-parse HEAD 2>/dev/null || echo dev)
+RUN_ID  ?= make-$(shell date -u +%Y%m%dT%H%M%SZ)
+export GIT_SHA RUN_ID
+
 # Image Compose builds for the observatory service. The service declares only
 # `build:`, so Compose names the image <project>-<service>.
 OBS_IMAGE := $(PROJECT)-observatory
