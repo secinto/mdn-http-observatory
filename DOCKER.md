@@ -16,7 +16,7 @@
    ```
 4. Verify the service:
    - Open http://localhost:3001/ in your browser
-   - Check `http://localhost:3001/api/v2/version`
+   - Check `http://localhost:3001/api/v2/health` (expect `200 {"status":"ok","db":true,"dns":true}`; a `503 degraded` names the broken part, `db` or `dns`) and `http://localhost:3001/api/v2/version` (the deployed build); `make health` does both
 
 ## Hardened mode
 
@@ -40,7 +40,7 @@ The image itself already uses `tini` as its entrypoint, so the overlay does not 
 The recommended production switchover path is:
 
 1. Launch a parallel hardened stack on alternate loopback ports.
-2. Validate `/api/v2/version`, migrations, and representative scan traffic.
+2. Validate `/api/v2/health` (must answer `200` with `db` and `dns` true), `/api/v2/version` (the expected build), migrations, and representative scan traffic.
 3. Stop the old API and database containers that hold the primary ports.
 4. Start the hardened stack on the primary ports with the base Compose file plus the hardened overlay.
 5. Verify the primary endpoint and container health.
@@ -63,7 +63,7 @@ If the hardened deployment must be rolled back quickly:
 
 1. Stop the promoted hardened stack on the main ports.
 2. Restart the previously stopped legacy API and database containers.
-3. Re-check `http://127.0.0.1:3001/api/v2/version` and the relevant logs.
+3. Re-check `http://127.0.0.1:3001/api/v2/health` (`200`, `db` and `dns` true), `http://127.0.0.1:3001/api/v2/version` and the relevant logs.
 
 The current PostgreSQL service reuses the existing `mdn-http-observatory_postgres_data` volume, so the rollout and rollback path remain tied to the same live data set.
 
