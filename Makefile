@@ -67,17 +67,17 @@ rebuild:        ## Rebuild image from scratch (no cache) and deploy it
 	$(DC) build --no-cache --pull observatory
 	$(MAKE) restart
 
-start:          ## Start observatory (keeps its current image)
+start:          ## Start observatory and health-alert (keeps their current images)
 	$(ENSURE_VOL)
 	$(ENSURE_PG)
-	$(DC) start observatory
+	$(DC) start observatory health-alert
 	$(WARN_STALE)
 
 stop:           ## Stop observatory and health-alert (keeps postgres running)
 	$(DC) stop observatory health-alert
 
-restart:        ## Recreate observatory on the latest built image (waits for healthy)
-	$(DC) stop observatory
+restart:        ## Recreate observatory and health-alert on the latest built images (waits for healthy)
+	$(DC) stop observatory health-alert
 	$(ENSURE_VOL)
 	$(ENSURE_PG)
 	$(DC) up -d --wait observatory health-alert
@@ -106,8 +106,8 @@ logs-monitor:   ## Tail health-alert monitor logs (shows would-be mails when mai
 	$(DC) logs -f health-alert
 
 status: ps      ## Alias for ps
-ps:             ## Show container status
-	$(DC) ps
+ps:             ## Show container status (all services, stopped ones included)
+	$(DC) ps -a
 
 health:         ## Quick health check against the API
 	@curl -sf http://localhost:$${OBSERVATORY_PORT:-3001}/api/v2/version \
