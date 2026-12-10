@@ -43,6 +43,10 @@ ARG RUN_ID=unknown
 ENV NODE_ENV=production
 ENV RUN_ID=${RUN_ID}
 ENV GIT_SHA=${GIT_SHA}
+# dns.lookup runs in libuv's thread pool, 4 threads by default, and a running
+# lookup cannot be cancelled. Four names whose DNS servers do not answer stopped
+# every other scan, the database connections and /api/v2/health for 30 s.
+ENV UV_THREADPOOL_SIZE=64
 ENV NODE_EXTRA_CA_CERTS=/home/node/app/node_modules/node_extra_ca_certs_mozilla_bundle/ca_bundle/ca_intermediate_root_bundle.pem
 
 COPY --from=build --chown=node:node /home/node/app/package.json /home/node/app/package-lock.json ./
