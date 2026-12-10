@@ -31,7 +31,7 @@ The hardened overlay currently adds:
 
 - `no-new-privileges` for both services
 - `read_only`, `tmpfs`, `cap_drop: [ALL]`, and `pids_limit` for the API container
-- an internal API healthcheck against `/api/v2/version`
+- an internal API healthcheck against `/api/v2/health` (the same check as the base Compose file; the overlay only repeats it so that the hardened container keeps it)
 
 The image itself already uses `tini` as its entrypoint, so the overlay does not add a second init layer.
 
