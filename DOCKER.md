@@ -67,6 +67,33 @@ If the hardened deployment must be rolled back quickly:
 
 The current PostgreSQL service reuses the existing `mdn-http-observatory_postgres_data` volume, so the rollout and rollback path remain tied to the same live data set.
 
+## Rootless Docker: use slirp4netns
+
+On rootless Docker, check the network driver before you deploy:
+
+```bash
+ps -eo args | grep -o -- '--net=[a-z0-9-]*' | sort -u
+```
+
+`--net=gvisor-tap-vsock` does not work for this service. It carries 10 TCP
+connection attempts at once for all containers of the host, and an attempt to an
+address that does not answer keeps its place for about 134 s, also after the
+client gave up. A silent site takes two places (HTTPS and HTTP), so five of them
+stop every new connection. The Observatory then answers `site-down` for healthy
+sites, while `/api/v2/health` stays `ok`. `slirp4netns` had no such limit with
+200 open attempts (measured 2026-12-10, RootlessKit 3.3.0).
+
+Install `slirp4netns` and set the driver in
+`~/.config/systemd/user/docker.service.d/rootlesskit-net.conf`:
+
+```ini
+[Service]
+Environment="DOCKERD_ROOTLESS_ROOTLESSKIT_NET=slirp4netns"
+```
+
+Then run `systemctl --user daemon-reload && systemctl --user restart docker`.
+This restarts every container of the host.
+
 ## Health-alert monitor
 
 The `health-alert` service polls `GET /api/v2/health` of the observatory every
