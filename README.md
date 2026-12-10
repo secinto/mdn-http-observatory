@@ -181,7 +181,11 @@ That document covers:
 - the hardened overlay in `docker-compose.hardened.yml`
 - parallel validation on alternate ports before cutover
 - promotion and rollback commands for the main deployment
-- CI image scanning and supply-chain metadata changes
+- the fork note: which checks replace the GitHub workflows in this fork
+
+### Fork note
+
+This fork (`secinto/mdn-http-observatory`) runs no GitHub workflows: `.github/workflows/`, `.github/actions/`, `.github/scripts/` and the Dependabot and release-please files are gitignored, so upstream's test, image scan and release workflows do not run here. The checks run instead in the lefthook pre-push hook (`.lefthook.yml`: `npm install`, eslint, prettier, `tsc`, `npm test`) and, at runtime, in the `health-alert` monitor that polls `/api/v2/health`. See `DOCKER.md`, "CI and image hardening (fork note)".
 
 Two endpoints serve Docker deployments:
 

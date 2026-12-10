@@ -159,13 +159,13 @@ Docker Compose reads variables from `.env` automatically. The most relevant valu
 
 For non-Docker development, the application still supports the environment variables in `.env.example` directly.
 
-## CI and image hardening
+## CI and image hardening (fork note)
 
-The CI workflow now validates both the codebase and the image path:
+This fork (`secinto/mdn-http-observatory`) runs no GitHub workflows. `.github/workflows/`, `.github/actions/`, `.github/scripts/` and the Dependabot and release-please files are gitignored (see `.gitignore`), so upstream's test workflow (Docker build plus Trivy scan) and its reusable build workflow (scan before push, SBOM and provenance on published images) do not run here. The only tracked workflow, `needs-triage.yml`, is guarded by `github.repository_owner == 'mdn'` and the fork has issues disabled. The checks run instead:
 
-- the test workflow builds the Docker image locally in CI and scans it with Trivy
-- the reusable build workflow scans before push and emits SBOM/provenance metadata on published images
-- the runtime image is multi-stage and keeps build-only dependencies out of the final container
+- before code reaches the remote: the lefthook pre-push hook (`.lefthook.yml`) runs `npm install`, eslint, prettier, `tsc` and `npm test`; the pre-commit hook formats and lints the staged files
+- at runtime: the `health-alert` monitor (see above) polls `/api/v2/health` and mails the admin when the service stays bad; `make health` is the manual check
+- the runtime image is still multi-stage and keeps build-only dependencies out of the final container; nothing scans it automatically, so run an image scan by hand (for example `trivy image mdn-http-observatory-observatory`) before a release
 
 ## Notes
 
