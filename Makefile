@@ -109,9 +109,16 @@ status: ps      ## Alias for ps
 ps:             ## Show container status (all services, stopped ones included)
 	$(DC) ps -a
 
-health:         ## Quick health check against the API
-	@curl -sf http://localhost:$${OBSERVATORY_PORT:-3001}/api/v2/version \
-		&& echo "" || echo "API not reachable"
+# Port precedence as in Compose: shell OBSERVATORY_PORT, then .env, then 3001.
+health:         ## Health check: /api/v2/health body (200 ok, 503 degraded names db or dns) and the deployed version
+	@port=$$(sed -n 's/^OBSERVATORY_PORT=//p' .env 2>/dev/null | tail -n 1); \
+	base=http://localhost:$${OBSERVATORY_PORT:-$${port:-3001}}/api/v2; \
+	out=$$(curl -s -w '\n%{http_code}' "$$base/health") \
+		|| { echo "API not reachable at $$base/health"; exit 1; }; \
+	code=$$(printf '%s\n' "$$out" | tail -n 1); \
+	printf 'health:  HTTP %s %s\n' "$$code" "$$(printf '%s\n' "$$out" | sed '$$d')"; \
+	printf 'version: %s\n' "$$(curl -s "$$base/version")"; \
+	[ "$$code" = 200 ] || { echo "API degraded: see the health body above"; exit 1; }
 
 ## ── Cleanup ─────────────────────────────────────────────────
 

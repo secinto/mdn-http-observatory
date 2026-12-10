@@ -16,7 +16,7 @@
    ```
 4. Verify the service:
    - Open http://localhost:3001/ in your browser
-   - Check `http://localhost:3001/api/v2/version`
+   - Check `http://localhost:3001/api/v2/health` (expect `200 {"status":"ok","db":true,"dns":true}`; a `503 degraded` names the broken part, `db` or `dns`) and `http://localhost:3001/api/v2/version` (the deployed build); `make health` does both
 
 ## Hardened mode
 
@@ -40,7 +40,7 @@ The image itself already uses `tini` as its entrypoint, so the overlay does not 
 The recommended production switchover path is:
 
 1. Launch a parallel hardened stack on alternate loopback ports.
-2. Validate `/api/v2/version`, migrations, and representative scan traffic.
+2. Validate `/api/v2/health` (must answer `200` with `db` and `dns` true), `/api/v2/version` (the expected build), migrations, and representative scan traffic.
 3. Stop the old API and database containers that hold the primary ports.
 4. Start the hardened stack on the primary ports with the base Compose file plus the hardened overlay.
 5. Verify the primary endpoint and container health.
@@ -63,7 +63,7 @@ If the hardened deployment must be rolled back quickly:
 
 1. Stop the promoted hardened stack on the main ports.
 2. Restart the previously stopped legacy API and database containers.
-3. Re-check `http://127.0.0.1:3001/api/v2/version` and the relevant logs.
+3. Re-check `http://127.0.0.1:3001/api/v2/health` (`200`, `db` and `dns` true), `http://127.0.0.1:3001/api/v2/version` and the relevant logs.
 
 The current PostgreSQL service reuses the existing `mdn-http-observatory_postgres_data` volume, so the rollout and rollback path remain tied to the same live data set.
 
@@ -186,13 +186,13 @@ Docker Compose reads variables from `.env` automatically. The most relevant valu
 
 For non-Docker development, the application still supports the environment variables in `.env.example` directly.
 
-## CI and image hardening
+## CI and image hardening (fork note)
 
-The CI workflow now validates both the codebase and the image path:
+This fork (`secinto/mdn-http-observatory`) runs no GitHub workflows. `.github/workflows/`, `.github/actions/`, `.github/scripts/` and the Dependabot and release-please files are gitignored (see `.gitignore`), so upstream's test workflow (Docker build plus Trivy scan) and its reusable build workflow (scan before push, SBOM and provenance on published images) do not run here. The only tracked workflow, `needs-triage.yml`, is guarded by `github.repository_owner == 'mdn'` and the fork has issues disabled. The checks run instead:
 
-- the test workflow builds the Docker image locally in CI and scans it with Trivy
-- the reusable build workflow scans before push and emits SBOM/provenance metadata on published images
-- the runtime image is multi-stage and keeps build-only dependencies out of the final container
+- before code reaches the remote: the lefthook pre-push hook (`.lefthook.yml`) runs `npm install`, eslint, prettier, `tsc` and `npm test`; the pre-commit hook formats and lints the staged files
+- at runtime: the `health-alert` monitor (see above) polls `/api/v2/health` and mails the admin when the service stays bad; `make health` is the manual check
+- the runtime image is still multi-stage and keeps build-only dependencies out of the final container; nothing scans it automatically, so run an image scan by hand (for example `trivy image mdn-http-observatory-observatory`) before a release
 
 ## Notes
 
