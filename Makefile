@@ -45,13 +45,22 @@ WARN_STALE = @running=$$(docker inspect -f '{{.Image}}' $(PROJECT)-observatory-1
 		echo ""; \
 	fi
 
-.PHONY: build rebuild start stop restart up down logs logs-api logs-db \
-        status ps health clean destroy-data env shell db help
+# The health-alert service mounts this file as a Docker secret, and Compose
+# refuses to start a service whose secret file is missing. An empty file keeps
+# mail off (the monitor only logs) until the mailsendAPI key is written into it
+# (secrets/README.md).
+HEALTH_ALERT_KEY := secrets/health-alert-mail-key.txt
+$(HEALTH_ALERT_KEY):
+	@install -m 600 /dev/null $@
+	@echo "Created empty $@: health-alert mail is off until the mailsendAPI key is in it (secrets/README.md)"
+
+.PHONY: build rebuild start stop restart up down logs logs-api logs-db logs-monitor \
+        status ps health clean destroy-data env shell db sync-monitor help
 
 ## ── Lifecycle ───────────────────────────────────────────────
 
-build:          ## Build observatory image (does not deploy — see restart)
-	$(DC) build observatory
+build:          ## Build observatory and health-alert images (does not deploy — see restart)
+	$(DC) build observatory health-alert
 	$(WARN_STALE)
 
 rebuild:        ## Rebuild image from scratch (no cache) and deploy it
@@ -64,23 +73,23 @@ start:          ## Start observatory (keeps its current image)
 	$(DC) start observatory
 	$(WARN_STALE)
 
-stop:           ## Stop observatory (keeps postgres running)
-	$(DC) stop observatory
+stop:           ## Stop observatory and health-alert (keeps postgres running)
+	$(DC) stop observatory health-alert
 
 restart:        ## Recreate observatory on the latest built image (waits for healthy)
 	$(DC) stop observatory
 	$(ENSURE_VOL)
 	$(ENSURE_PG)
-	$(DC) up -d --wait observatory
+	$(DC) up -d --wait observatory health-alert
 
-up: env         ## Build and start observatory in detached mode
+up: env $(HEALTH_ALERT_KEY) ## Build and start observatory and health-alert in detached mode
 	$(ENSURE_VOL)
 	$(ENSURE_PG)
-	$(DC) up -d --build --wait observatory
+	$(DC) up -d --build --wait observatory health-alert
 
-down:           ## Stop and remove observatory container
-	$(DC) stop observatory
-	$(DC) rm -f observatory
+down:           ## Stop and remove observatory and health-alert containers
+	$(DC) stop observatory health-alert
+	$(DC) rm -f observatory health-alert
 
 ## ── Observability ───────────────────────────────────────────
 
@@ -92,6 +101,9 @@ logs-api:       ## Tail observatory API logs
 
 logs-db:        ## Tail PostgreSQL logs
 	$(DC) logs -f postgres
+
+logs-monitor:   ## Tail health-alert monitor logs (shows would-be mails when mail is off)
+	$(DC) logs -f health-alert
 
 status: ps      ## Alias for ps
 ps:             ## Show container status
@@ -122,6 +134,12 @@ shell:          ## Open a shell inside the observatory container
 
 db:             ## Open psql inside the postgres container
 	$(DC) exec postgres psql -U "$${POSTGRES_USER:-postgres}" -d "$${POSTGRES_DB:-observatory}"
+
+# monitor/ is a copy of gossling-monorepo/monitor (source of truth). The script
+# copies, adds the origin header and records the SHA-256 that
+# test/health-alert-monitor.test.js checks. Source: MONITOR_SRC or ../gossling-monorepo/monitor.
+sync-monitor:   ## Copy the health-alert monitor from ../gossling-monorepo and record its hash
+	MONITOR_SRC="$(MONITOR_SRC)" sh scripts/sync-monitor.sh
 
 help:           ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*##' $(MAKEFILE_LIST) | \

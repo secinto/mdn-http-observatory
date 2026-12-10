@@ -72,6 +72,55 @@ services:
         max-size: "10m"
         max-file: "3"
 
+  # Mails admin@checkfix.io when GET /api/v2/health of the observatory stays
+  # bad (no answer, not HTTP 200, or a body without status "ok", db true and
+  # dns true) for HEALTH_ALERT_THRESHOLD checks, reminds while it stays down,
+  # and mails again on recovery. monitor/ is a copy of the gossling-monorepo
+  # monitor (make sync-monitor).
+  # No depends_on: it must keep running exactly when the observatory does not.
+  # Mail key: secrets/health-alert-mail-key.txt (mailsendAPI project key, see
+  # secrets/README.md). `make up` creates it empty if missing; an empty key or
+  # an empty HEALTH_ALERT_MAIL_URL means the monitor only logs.
+  health-alert:
+    build:
+      context: ./monitor
+    environment:
+      HEALTH_ALERT_URL: http://observatory:8080/api/v2/health
+      HEALTH_ALERT_EXPECT: '.status == "ok" and .db == true and .dns == true'
+      HEALTH_ALERT_SERVICE: mdn-http-observatory
+      HEALTH_ALERT_HOST_LABEL: ${HEALTH_ALERT_HOST_LABEL:-balrog}
+      HEALTH_ALERT_MAIL_URL: ${HEALTH_ALERT_MAIL_URL:-}
+      HEALTH_ALERT_MAIL_KEY_FILE: /run/secrets/health_alert_mail_key
+      HEALTH_ALERT_RECIPIENT: ${HEALTH_ALERT_RECIPIENT:-admin@checkfix.io}
+      HEALTH_ALERT_INTERVAL: ${HEALTH_ALERT_INTERVAL:-60}
+      HEALTH_ALERT_THRESHOLD: ${HEALTH_ALERT_THRESHOLD:-3}
+      HEALTH_ALERT_REMIND_SECONDS: ${HEALTH_ALERT_REMIND_SECONDS:-21600}
+    secrets:
+      - health_alert_mail_key
+    # Root only to read the 0600 secret file (DAC_READ_SEARCH); everything
+    # else dropped, read-only root filesystem. Hardened here and not in the
+    # overlay so that docker-compose.internal.yml gets the same limits.
+    read_only: true
+    cap_drop:
+      - ALL
+    cap_add:
+      - DAC_READ_SEARCH
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          memory: 32M
+          pids: 64
+    networks:
+      - observatory-network
+    restart: unless-stopped
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
 volumes:
   postgres_data:
     # Declared external so that `docker compose down -v` (and `make clean`)
@@ -83,3 +132,9 @@ volumes:
 networks:
   observatory-network:
     driver: bridge
+
+# mailsendAPI project key for the health-alert monitor; empty disables mail.
+# Keep the real file out of git (secrets/.gitignore).
+secrets:
+  health_alert_mail_key:
+    file: ./secrets/health-alert-mail-key.txt

@@ -67,6 +67,40 @@ If the hardened deployment must be rolled back quickly:
 
 The current PostgreSQL service reuses the existing `mdn-http-observatory_postgres_data` volume, so the rollout and rollback path remain tied to the same live data set.
 
+## Health-alert monitor
+
+The `health-alert` service polls `GET /api/v2/health` of the observatory every
+`HEALTH_ALERT_INTERVAL` seconds (60) and mails `HEALTH_ALERT_RECIPIENT`
+(`admin@checkfix.io`) when the check fails `HEALTH_ALERT_THRESHOLD` times in a
+row (3): no answer, not HTTP 200, or a body without `status "ok"`, `db true` and
+`dns true`. It reminds every `HEALTH_ALERT_REMIND_SECONDS` (21600 = 6 h) while
+the service stays down and mails once more on recovery. It has no `depends_on`
+on the observatory, so it keeps running exactly when the observatory does not.
+
+Mail goes through mailsendAPI. Two things turn it on:
+
+1. the project key in `secrets/health-alert-mail-key.txt`, mounted as a Docker
+   secret (how to get it: `secrets/README.md`). `make up` creates the file
+   empty when it is missing; Compose refuses to start the service without it.
+2. `HEALTH_ALERT_MAIL_URL` in `.env`: the mailsendAPI base URL the deploy host
+   can reach (`http://10.42.0.2:8090` from balrog, `http://10.127.10.5:8080`
+   from hosts on 10.127.10.0/24).
+
+Without either, the monitor only logs the mails it would have sent:
+
+```bash
+make logs-monitor        # or: docker compose logs -f health-alert
+```
+
+Set `HEALTH_ALERT_HOST_LABEL` in `.env` to the name of the deploy host; it is
+the host named in the mail.
+
+`monitor/health-alert.sh` and `monitor/Dockerfile` are copies of
+`gossling-monorepo/monitor/`. Do not edit them here: change the source and run
+`make sync-monitor`, which copies the files and records their SHA-256 in
+`monitor/health-alert.sha256`. `npm test` (`test/health-alert-monitor.test.js`)
+fails when a copy differs from the recorded hash.
+
 ## Commands
 
 ### Start services
@@ -98,6 +132,7 @@ docker compose down -v
 ```bash
 docker compose logs -f observatory
 docker compose logs -f postgres
+docker compose logs -f health-alert
 ```
 
 ### Rebuild after code changes
@@ -120,6 +155,7 @@ Docker Compose reads variables from `.env` automatically. The most relevant valu
 - `POSTGRES_PORT`, `POSTGRES_BIND_HOST`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_DB` for the database service
 - `HTTPOBS_BASE_URL` if the generated `details_url` must point at a public hostname instead of the local default
 - `GIT_SHA` and `RUN_ID` if the image metadata returned by `/api/v2/version` should reflect a specific promoted build
+- `HEALTH_ALERT_HOST_LABEL`, `HEALTH_ALERT_MAIL_URL`, `HEALTH_ALERT_RECIPIENT`, `HEALTH_ALERT_INTERVAL`, `HEALTH_ALERT_THRESHOLD` and `HEALTH_ALERT_REMIND_SECONDS` for the health-alert monitor (see above)
 
 For non-Docker development, the application still supports the environment variables in `.env.example` directly.
 
