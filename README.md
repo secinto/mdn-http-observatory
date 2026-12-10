@@ -183,7 +183,10 @@ That document covers:
 - promotion and rollback commands for the main deployment
 - CI image scanning and supply-chain metadata changes
 
-The primary health/version endpoint for Docker deployments is `GET /api/v2/version`.
+Two endpoints serve Docker deployments:
+
+- `GET /api/v2/version` returns build information (package version, commit, build id). Use it to check which build is deployed, for example after a cutover.
+- `GET /api/v2/health` is the health endpoint: it answers `200 {"status":"ok","db":true,"dns":true}` when the PostgreSQL pool and external DNS resolution work, and `503 {"status":"degraded", ...}` otherwise. The Compose healthchecks and the `health-alert` monitor (see `DOCKER.md`, "Health-alert monitor") poll this endpoint.
 
 ## JSON API
 
