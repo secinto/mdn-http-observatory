@@ -1,3 +1,4 @@
+import net from "node:net";
 import { describe, it } from "node:test";
 
 import { assert } from "chai";
@@ -150,11 +151,71 @@ describe("TestRetriever", () => {
     }
   );
 
-  // test site seems to have outage from time to time, disable for now
-  it("test_retrieve_invalid_cert", { timeout: 10_000 }, async function () {
-    const site = Site.fromSiteString("expired.badssl.com");
+  // expired.badssl.com has outages from time to time. A connect that hangs
+  // made this test hit its 10 s timeout in the full suite and block every
+  // push through the pre-push hook. Preflight: skip when the host does not
+  // accept a TCP connection within 3 s; keep the assertion when it does.
+  it("test_retrieve_invalid_cert", { timeout: 30_000 }, async function (t) {
+    const host = "expired.badssl.com";
+    if (!(await tcpReachable(host, 443, 3000))) {
+      t.skip(`${host} does not answer a TCP connect within 3 s (site outage?)`);
+      return;
+    }
+    const site = Site.fromSiteString(host);
     const reqs = await retrieve(site);
     assert.isNotNull(reqs.responses.auto);
     assert.isFalse(reqs.responses.auto.verified);
+  });
+});
+
+/**
+ * True when `host:port` accepts a TCP connection within `timeoutMs`.
+ * Never rejects: refused, unresolvable and silent hosts give false.
+ *
+ * @param {string} host
+ * @param {number} port
+ * @param {number} timeoutMs
+ * @returns {Promise<boolean>}
+ */
+function tcpReachable(host, port, timeoutMs) {
+  return new Promise((resolve) => {
+    const socket = net.connect({ host, port });
+    const timer = setTimeout(() => finish(false), timeoutMs);
+    /** @param {boolean} ok */
+    const finish = (ok) => {
+      clearTimeout(timer);
+      socket.destroy();
+      resolve(ok);
+    };
+    socket.once("connect", () => finish(true));
+    socket.once("error", () => finish(false));
+  });
+}
+
+describe("tcpReachable (preflight of test_retrieve_invalid_cert)", () => {
+  it("is true for a listening local port", async () => {
+    const server = net.createServer().listen(0, "127.0.0.1");
+    await new Promise((resolve) => server.once("listening", resolve));
+    const { port } = /** @type {net.AddressInfo} */ (server.address());
+    try {
+      assert.isTrue(await tcpReachable("127.0.0.1", port, 3000));
+    } finally {
+      server.close();
+    }
+  });
+
+  it("is false for a closed local port", async () => {
+    const server = net.createServer().listen(0, "127.0.0.1");
+    await new Promise((resolve) => server.once("listening", resolve));
+    const { port } = /** @type {net.AddressInfo} */ (server.address());
+    await new Promise((resolve) => server.close(resolve));
+    assert.isFalse(await tcpReachable("127.0.0.1", port, 3000));
+  });
+
+  it("is false, not an error, when the connect does not finish in time", async () => {
+    // 192.0.2.1 (TEST-NET-1) is not routed; the connect hangs until the timer.
+    const start = Date.now();
+    assert.isFalse(await tcpReachable("192.0.2.1", 443, 300));
+    assert.isBelow(Date.now() - start, 3000);
   });
 });
