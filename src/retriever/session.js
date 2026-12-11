@@ -93,8 +93,13 @@ export class Session {
 
     // Configure the axios instance to not automatically follow redirects
     // to be able to record all redirects (and handling them manually).
+    // insecureHTTPParser: accept header lines that end in a bare LF instead of
+    // CRLF, as browsers and curl do. Node's strict parser rejects them with
+    // HPE_CR_EXPECTED, and the site then reads as down although it answered.
+    // The fallback clients in init() copy these defaults.
     const axiosInstance = axios.create({
       headers,
+      insecureHTTPParser: true,
       maxRedirects: 0,
       validateStatus: () => true,
       httpsAgent: new HttpsCookieAgent({
@@ -114,9 +119,10 @@ export class Session {
     }
 
     this.clientInstanceRecordingRedirects = axiosInstance;
-    // used for additional resourece requests, without recording redirects
+    // used for additional resource requests, without recording redirects
     this.clientInstance = axios.create({
       headers,
+      insecureHTTPParser: true,
       maxRedirects: MAX_REDIRECTS,
     });
   }

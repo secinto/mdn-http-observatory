@@ -192,6 +192,38 @@ function tcpReachable(host, port, timeoutMs) {
   });
 }
 
+describe("Session with bare LF line endings", () => {
+  // Some servers end the status line and the header lines with "\n" instead
+  // of "\r\n". Browsers accept that; Node's strict parser fails with
+  // HPE_CR_EXPECTED and the site would read as down.
+  it("reads a response whose lines end in a bare LF", async () => {
+    const server = net.createServer((socket) => {
+      socket.once("data", () => {
+        socket.end(
+          "HTTP/1.0 403 Forbidden\nX-Frame-Options: DENY\n" +
+            "Content-Type: text/html\nConnection: close\n\n<p>403</p>"
+        );
+      });
+    });
+    await new Promise((resolve) =>
+      server.listen(0, "127.0.0.1", () => resolve())
+    );
+    const address = server.address();
+    assert(address && typeof address === "object");
+    try {
+      const session = await Session.fromUrl(
+        new URL(`http://127.0.0.1:${address.port}/`)
+      );
+      assert.isNull(session.errorCode ?? null);
+      assert(session.response);
+      assert.equal(session.response.status, 403);
+      assert.equal(session.response.headers["x-frame-options"], "DENY");
+    } finally {
+      server.close();
+    }
+  });
+});
+
 describe("tcpReachable (preflight of test_retrieve_invalid_cert)", () => {
   it("is true for a listening local port", async () => {
     const server = net.createServer().listen(0, "127.0.0.1");
