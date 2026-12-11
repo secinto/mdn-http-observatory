@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "mdn_http_observatory",
+  "project_id": "3d788fda-217a-440a-a20e-d88f5f81b7ee"
+}
